@@ -76,6 +76,9 @@ const labels = {
   customModelKey: ['API Key','API key'],
   customModelKeyPlaceholder: ['留空则沿用已保存的 Key','Leave blank to keep the saved key'],
   saveCustomModel: ['保存自定义模型','Save Custom Provider'],
+  testCustomModel: ['测试连接','Test Connection'],
+  testingCustomModel: ['正在测试连接…','Testing the connection…'],
+  customModelTested: ['连接成功','Connection succeeded'],
   removeCustomModel: ['停用自定义模型','Disable Custom Provider'],
   customModelSaved: ['已启用自定义模型','Custom provider enabled'],
   customModelMissing: ['未启用自定义模型，Agent 使用 DeepSeek Key','No custom provider; the Agent uses the DeepSeek key'],
@@ -1623,11 +1626,13 @@ function drawSettingsDetails() {
   $('removeDeepSeekKey').disabled = !settingsOverview || editorAgentWorking || keyStatus === 'missing'
   const customModel = settingsOverview?.model
   const savingModel = settingsTasks.has('model')
+  const testingModel = settingsTasks.has('modelTest')
   const modelError = settingsErrors.get('model')
   const customFields = ['customModelName','customModelRoute','customModelUrl','customModelApi','customModelKeyEnv','customModelModels','customModelKey']
   for (const id of customFields) $(id).disabled = !settingsOverview || savingModel
   $('customModelEnabled').disabled = !settingsOverview || savingModel
   $('saveCustomModel').disabled = !settingsOverview || editorAgentWorking || !$('customModelEnabled').checked
+  $('testCustomModel').disabled = !settingsOverview || editorAgentWorking || !$('customModelEnabled').checked
   $('removeCustomModel').disabled = !settingsOverview || editorAgentWorking || !customModel?.enabled
   $('customModelKey').value ||= ''
   $('updateDefaultSkills').disabled = editorAgentWorking || importingSkill || busy
@@ -1657,9 +1662,11 @@ function drawSettingsDetails() {
   }
   writeSettingsStatus('deepSeekKeyStatus', keyMessage, !!keyError)
   const modelMessage = savingModel ? t('customModelSaving')
+    : testingModel ? t('testingCustomModel')
     : modelError || (customModelPhase === 'disabled' ? t('customModelDisabled')
-      : customModel?.enabled ? t('customModelSaved') + (customModel.keyed ? '' : ' · ' + t('customModelNoKey'))
-        : t('customModelMissing'))
+      : customModelPhase === 'tested' ? t('customModelTested')
+        : customModel?.enabled ? t('customModelSaved') + (customModel.keyed ? '' : ' · ' + t('customModelNoKey'))
+          : t('customModelMissing'))
   writeSettingsStatus('customModelStatus', modelMessage, !!modelError)
   writeSettingsStatus('settingsSkillsStatus', skillsMessage, !!(skillsError || importError) || settingsSkillResult?.unavailable > 0)
   writeSettingsStatus('settingsUpdateStatus', appMessage, !!appError)
@@ -1770,13 +1777,18 @@ listen('removeDeepSeekKey','click',() => {
   $('deepSeekKey').value = ''
   return runSettingsTask('key', async () => applyKeyStatus(await call('removeDeepSeekKey')))
 })
-listen('customModelEnabled','change',drawSettingsDetails)
+listen('customModelEnabled','change',() => { customModelPhase = undefined; drawSettingsDetails() })
 for (const id of ['customModelName','customModelRoute','customModelUrl','customModelApi','customModelKeyEnv','customModelModels','customModelKey'])
-  listen(id,'input',drawSettingsDetails)
+  listen(id,'input',() => { if (customModelPhase === 'tested') customModelPhase = undefined; drawSettingsDetails() })
 listen('saveCustomModel','click',() => runSettingsTask('model', async () => {
   customModelPhase = undefined
   applyCustomModel(await call('saveCustomModel', customModelInput()))
   $('customModelKey').value = ''
+}))
+listen('testCustomModel','click',() => runSettingsTask('modelTest', async () => {
+  customModelPhase = undefined
+  await call('testCustomModel', customModelInput())
+  customModelPhase = 'tested'
 }))
 listen('removeCustomModel','click',() => runSettingsTask('model', async () => {
   customModelPhase = 'disabled'

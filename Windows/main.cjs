@@ -1399,6 +1399,12 @@ const settingErrors = {
   MODEL_INVALID: ['模型名称不能包含空格或控制字符。', 'Model names cannot contain spaces or control characters.'],
   MODEL_KEY_ENV_INVALID: ['请填写存储密钥所用的环境变量名，例如 MY_GATEWAY_KEY。', 'Name the environment variable that holds the key, such as MY_GATEWAY_KEY.'],
   MODEL_KEY_INVALID: ['请输入有效的 API Key。', 'Enter a valid API key.'],
+  MODEL_DISABLED: ['请先启用并填写自定义模型服务。', 'Enable and fill in the custom model provider first.'],
+  MODEL_TEST_TIMEOUT: ['连接模型服务超时，请检查接口地址。', 'The model provider timed out. Check the endpoint.'],
+  MODEL_TEST_UNREACHABLE: ['无法连接模型服务，请检查接口地址和网络。', 'Could not reach the model provider. Check the endpoint and network.'],
+  MODEL_TEST_UNAUTHORIZED: ['模型服务拒绝了 API Key，请检查密钥。', 'The model provider rejected the API key.'],
+  MODEL_TEST_NOT_FOUND: ['该接口地址没有对应的模型服务，请检查地址和协议。', 'No model service at that address. Check the endpoint and protocol.'],
+  MODEL_TEST_REJECTED: ['模型服务返回错误，请检查模型名称和协议。', 'The model provider returned an error. Check the model name and protocol.'],
   MODEL_KEY_STORAGE_FAILED: ['无法保存 API Key，请重试。', 'Could not save the API key. Try again.'],
   MODEL_CONFIG_FAILED: ['无法保存自定义模型设置，请重试。', 'Could not save the custom model settings. Try again.'],
   SKILLS_FAILED: ['无法更新默认剪辑 Skills，请稍后重试。', 'Could not update default editing Skills. Try again later.'],
@@ -1471,6 +1477,20 @@ async function changeCustomModel(input, remove = false) {
   } catch (error) { settingFailure(error, 'MODEL_CONFIG_FAILED') }
   const restart = settings.agentProvider === 'dsh' ? await refreshSettingsWorkbench() : false
   return { model:await customModelProvider.describe(), restart }
+}
+
+async function testCustomModel(input) {
+  if (!activation.permits('agent')) throw settingError('SETTINGS_EDITING')
+  try {
+    return await customModelProvider.test((url, options) => net.fetch(url, options), input)
+  } catch (error) {
+    // Carry the provider's own message so the form can show what it said.
+    if (error?.detail) {
+      error.message = String(error.detail).slice(0, 400)
+      throw Object.assign(settingError(error.code), { detail:error.message, status:error.status })
+    }
+    settingFailure(error, 'MODEL_TEST_UNREACHABLE')
+  }
 }
 
 async function updateDefaultSkills() {
@@ -1629,6 +1649,7 @@ const commands = {
   removeDeepSeekKey: () => serial(() => changeDeepSeekKey(undefined, true)),
   saveCustomModel: args => serial(() => changeCustomModel(args)),
   removeCustomModel: () => serial(() => changeCustomModel({ enabled:false }, true)),
+  testCustomModel: args => serial(() => testCustomModel(args)),
   updateDefaultSkills,
   checkApplicationUpdate,
   installApplicationUpdate,
@@ -1696,7 +1717,7 @@ const commandScopes = new Map(Object.entries({
   export:['exportVideo','cancelExport','exportFolder'],
   agent:['openAgent','getAgentPlans','getAgentPlanSteps','agentPlanAction',
     'downloadAgent','cancelAgentDownload','configureAgentModels','hideAgent','agentBounds','importSkill','focusAgent',
-    'saveDeepSeekKey','removeDeepSeekKey','saveCustomModel','removeCustomModel',
+    'saveDeepSeekKey','removeDeepSeekKey','saveCustomModel','removeCustomModel','testCustomModel',
     'updateDefaultSkills','cancelDefaultSkills']
 }).flatMap(([scope, methods]) => methods.map(method => [method, scope])))
 

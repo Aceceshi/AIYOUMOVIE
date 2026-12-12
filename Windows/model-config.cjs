@@ -20,6 +20,34 @@ function error(code) {
   return Object.assign(new Error(code), { code })
 }
 
+// A probe failure carries the status and the provider's own message so the
+// settings form can show why a connection was refused.
+function probeError(code, status, detail) {
+  return Object.assign(new Error(code), { code, status, detail })
+}
+
+// Each protocol reaches a different path and expects a different body. The
+// probe asks for a single token so the request costs almost nothing while
+// still proving the key, the endpoint and the model name are all accepted.
+function completionURL(profile) {
+  const base = profile.baseURL.replace(/\/+$/, '')
+  switch (profile.api) {
+    case 'anthropic-messages': return `${base}/messages`
+    case 'openai-responses': return `${base}/responses`
+    default: return `${base}/chat/completions`
+  }
+}
+
+function requestBody(profile, model) {
+  if (profile.api === 'anthropic-messages') {
+    return { model, max_tokens:1, messages:[{ role:'user', content:'hi' }] }
+  }
+  if (profile.api === 'openai-responses') {
+    return { model, input:'hi', max_output_tokens:16 }
+  }
+  return { model, max_tokens:1, stream:false, messages:[{ role:'user', content:'hi' }] }
+}
+
 function parseModels(input, strict = true) {
   const source = typeof input === 'string' ? input.split(/[\s,]+/) : Array.isArray(input) ? input : []
   const seen = new Set()
@@ -190,7 +218,43 @@ function createModelConfig(file, keyFile, safeStorage) {
     return { ...value, keyed: !!(await secret().catch(() => undefined)) }
   }
 
-  return { read, save, secret, describe, clearSecret }
+  // Probe the endpoint without saving anything: one tiny completion request.
+  // `draft` lets the settings form test before saving; without it the stored
+  // profile is tested with the stored key.
+  async function test(fetchURL, draft) {
+    const input = draft ? normalize(draft) : await read()
+    if (!input?.enabled) throw error('MODEL_DISABLED')
+    const key = typeof draft?.key === 'string' && draft.key.trim() ? draft.key.trim() : await secret().catch(() => undefined)
+    const model = input.models[0]?.id
+    if (!model) throw error('MODEL_LIST_INVALID')
+
+    const url = completionURL(input)
+    const headers = { 'content-type': 'application/json' }
+    if (key) headers.authorization = `Bearer ${key}`
+    const body = requestBody(input, model)
+
+    let response
+    try {
+      response = await fetchURL(url, {
+        method: 'POST', headers, body: JSON.stringify(body),
+        signal: AbortSignal.timeout(20_000),
+      })
+    } catch (cause) {
+      // A refused connection, a bad certificate and a timeout all mean the
+      // endpoint could not be reached, which the form reports as one outcome.
+      throw error(cause?.name === 'TimeoutError' ? 'MODEL_TEST_TIMEOUT' : 'MODEL_TEST_UNREACHABLE')
+    }
+    if (response.ok) return { ok:true, model, status:response.status }
+    // The body carries the provider's own explanation, which is what makes a
+    // failure actionable; keep it short enough to show in the form.
+    const detail = await response.text().catch(() => '')
+    const message = detail.slice(0, 400)
+    if (response.status === 401 || response.status === 403) throw probeError('MODEL_TEST_UNAUTHORIZED', response.status, message)
+    if (response.status === 404) throw probeError('MODEL_TEST_NOT_FOUND', response.status, message)
+    throw probeError('MODEL_TEST_REJECTED', response.status, message)
+  }
+
+  return { read, save, secret, describe, clearSecret, test }
 }
 
 module.exports = { createModelConfig, PROTOCOLS, ROUTE }
