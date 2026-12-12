@@ -17,6 +17,7 @@ const { applyColor } = require('./color.cjs')
 const { createAudioLibrary, audioCredit, attributionText, projectAudioCredit } = require('./audio-library.cjs')
 const { createActivation } = require('./activation.cjs')
 const { createDeepSeekKeyStore } = require('./deepseek-key.cjs')
+const { createModelConfig } = require('./model-config.cjs')
 const { createUpdater } = require('./updates.cjs')
 
 const APP_ID = 'com.aiyou.movie'
@@ -40,6 +41,8 @@ const defaultEditingSkillInstaller = app.isPackaged ? path.join(appDir, 'Install
   : path.join(appDir, '..', 'Editroom', 'Resources', 'InstallDefaultEditingSkills.cjs')
 const defaultEditingSkillCache = path.join(userData, 'Components', 'DefaultEditingSkills')
 const deepSeekKey = createDeepSeekKeyStore(path.join(userData, 'deepseek-key.bin'), safeStorage)
+const customModelProvider = createModelConfig(
+  path.join(userData, 'custom-model.json'), path.join(userData, 'custom-model-key.bin'), safeStorage)
 const settingsDefaults = { language: 'zh', speechLanguage:'auto', workers: 6, speed: 2, cursor: 'arrow', follow: true, agentProvider: 'dsh' }
 let settings = { ...settingsDefaults }
 let editor
@@ -1388,6 +1391,16 @@ async function saveSettings(args) {
 const settingErrors = {
   KEY_INVALID: ['请输入有效的 DeepSeek API Key。', 'Enter a valid DeepSeek API key.'],
   KEY_STORAGE_FAILED: ['无法访问 Windows 凭据存储。', 'Could not access Windows credential storage.'],
+  MODEL_NAME_INVALID: ['请填写模型服务名称。', 'Enter a name for the model provider.'],
+  MODEL_ROUTE_INVALID: ['路由名只能包含小写字母、数字和连字符，且以字母开头。', 'The route must start with a letter and use lowercase letters, digits and hyphens.'],
+  MODEL_API_INVALID: ['请选择支持的接口协议。', 'Choose a supported wire protocol.'],
+  MODEL_URL_INVALID: ['请填写有效的接口地址（http 或 https）。', 'Enter a valid endpoint URL (http or https).'],
+  MODEL_LIST_INVALID: ['请至少填写一个模型名称。', 'Add at least one model name.'],
+  MODEL_INVALID: ['模型名称不能包含空格或控制字符。', 'Model names cannot contain spaces or control characters.'],
+  MODEL_KEY_ENV_INVALID: ['请填写存储密钥所用的环境变量名，例如 MY_GATEWAY_KEY。', 'Name the environment variable that holds the key, such as MY_GATEWAY_KEY.'],
+  MODEL_KEY_INVALID: ['请输入有效的 API Key。', 'Enter a valid API key.'],
+  MODEL_KEY_STORAGE_FAILED: ['无法保存 API Key，请重试。', 'Could not save the API key. Try again.'],
+  MODEL_CONFIG_FAILED: ['无法保存自定义模型设置，请重试。', 'Could not save the custom model settings. Try again.'],
   SKILLS_FAILED: ['无法更新默认剪辑 Skills，请稍后重试。', 'Could not update default editing Skills. Try again later.'],
   SKILLS_CANCELED: ['已取消下载 Skills。', 'Skills download canceled.'],
   SETTINGS_EDITING: ['请等待当前剪辑执行完成。', 'Wait for the current edit to finish.'],
@@ -1411,13 +1424,15 @@ function settingFailure(error, fallback) {
 
 async function getSettingsInfo() {
   const canUseAgent = activation.permits('agent')
-  const [keyStatus, dshStatus] = canUseAgent
-    ? await Promise.all([deepSeekKey.status(), components.dshState()]) : ['unavailable', { phase:'unavailable' }]
+  const [keyStatus, dshStatus, model] = canUseAgent
+    ? await Promise.all([deepSeekKey.status(), components.dshState(), customModelProvider.describe()])
+    : ['unavailable', { phase:'unavailable' }, null]
   return {
     accountLabel:activation.snapshot().accountLabel || '',
     version:app.getVersion(),
     keyStatus,
     dshStatus,
+    model,
     agentConnected:canUseAgent && !!agentView && !!workbench.origin,
     canUpdate:!!appUpdater
   }
@@ -1441,6 +1456,21 @@ async function changeDeepSeekKey(key, remove = false) {
   } catch (error) { settingFailure(error, 'KEY_STORAGE_FAILED') }
   const restart = settings.agentProvider === 'dsh' ? await refreshSettingsWorkbench() : false
   return { keyStatus:remove ? 'missing' : 'saved', restart }
+}
+
+async function changeCustomModel(input, remove = false) {
+  requireActivation('agent')
+  if (editBatch) throw settingError('SETTINGS_EDITING')
+  try {
+    if (remove) {
+      await customModelProvider.save({ enabled:false, displayName:'', route:'', baseURL:'', models:[] })
+      await customModelProvider.clearSecret()
+    } else {
+      await customModelProvider.save(input ?? {})
+    }
+  } catch (error) { settingFailure(error, 'MODEL_CONFIG_FAILED') }
+  const restart = settings.agentProvider === 'dsh' ? await refreshSettingsWorkbench() : false
+  return { model:await customModelProvider.describe(), restart }
 }
 
 async function updateDefaultSkills() {
@@ -1597,6 +1627,8 @@ const commands = {
   getSettingsInfo,
   saveDeepSeekKey: ({ key }) => serial(() => changeDeepSeekKey(key)),
   removeDeepSeekKey: () => serial(() => changeDeepSeekKey(undefined, true)),
+  saveCustomModel: args => serial(() => changeCustomModel(args)),
+  removeCustomModel: () => serial(() => changeCustomModel({ enabled:false }, true)),
   updateDefaultSkills,
   checkApplicationUpdate,
   installApplicationUpdate,
@@ -1664,7 +1696,8 @@ const commandScopes = new Map(Object.entries({
   export:['exportVideo','cancelExport','exportFolder'],
   agent:['openAgent','getAgentPlans','getAgentPlanSteps','agentPlanAction',
     'downloadAgent','cancelAgentDownload','configureAgentModels','hideAgent','agentBounds','importSkill','focusAgent',
-    'saveDeepSeekKey','removeDeepSeekKey','updateDefaultSkills','cancelDefaultSkills']
+    'saveDeepSeekKey','removeDeepSeekKey','saveCustomModel','removeCustomModel',
+    'updateDefaultSkills','cancelDefaultSkills']
 }).flatMap(([scope, methods]) => methods.map(method => [method, scope])))
 
 const activationCommands = {
@@ -1751,7 +1784,19 @@ async function boot() {
       cache:defaultEditingSkillCache,
       onProgress: state => send('movie:agentSetup', state),
     },
-    readDeepSeekKey:() => deepSeekKey.read().catch(() => undefined),
+    readModelCredentials:async () => {
+      // A custom provider takes over credential injection: its profile names the
+      // variable, and the stored gateway key fills that name. Without one, the
+      // DeepSeek key keeps the original behaviour.
+      const custom = await customModelProvider.read().catch(() => null)
+      if (custom?.enabled && custom.apiKeyEnv) {
+        const secret = await customModelProvider.secret().catch(() => undefined)
+        return secret ? { [custom.apiKeyEnv]: secret } : {}
+      }
+      const key = await deepSeekKey.read().catch(() => undefined)
+      return key ? { DEEPSEEK_API_KEY: key } : {}
+    },
+    readCustomProvider:() => customModelProvider.read().catch(() => undefined),
     homeDirectory: agentHome, edit: runMCP,
     onExit: (projectId, message, provider) => {
       if (project?.id !== projectId) return

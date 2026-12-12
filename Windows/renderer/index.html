@@ -231,6 +231,59 @@
             </div>
           </div>
           <p id="deepSeekKeyStatus" class="settings-muted" role="status" aria-live="polite"></p>
+          <div class="settings-custom-model">
+            <label class="settings-toggle">
+              <input id="customModelEnabled" type="checkbox">
+              <span data-i="customModelEnabled"></span>
+            </label>
+            <p class="settings-muted" data-i="customModelHelp"></p>
+            <div class="settings-grid">
+              <div class="settings-field">
+                <label for="customModelName" data-i="customModelName"></label>
+                <input id="customModelName" type="text" maxlength="80" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="settings-field">
+                <label for="customModelRoute" data-i="customModelRoute"></label>
+                <input id="customModelRoute" type="text" maxlength="64" autocomplete="off" spellcheck="false"
+                  data-placeholder="customModelRoutePlaceholder">
+              </div>
+              <div class="settings-field settings-field-wide">
+                <label for="customModelUrl" data-i="customModelUrl"></label>
+                <input id="customModelUrl" type="url" maxlength="2048" autocomplete="off" spellcheck="false"
+                  data-placeholder="customModelUrlPlaceholder">
+              </div>
+              <div class="settings-field">
+                <label for="customModelApi" data-i="customModelApi"></label>
+                <select id="customModelApi">
+                  <option value="openai-completions">OpenAI Chat Completions</option>
+                  <option value="openai-responses">OpenAI Responses</option>
+                  <option value="anthropic-messages">Anthropic Messages</option>
+                  <option value="google-generative-ai">Google Generative AI</option>
+                </select>
+              </div>
+              <div class="settings-field">
+                <label for="customModelKeyEnv" data-i="customModelKeyEnv"></label>
+                <input id="customModelKeyEnv" type="text" maxlength="128" autocomplete="off" spellcheck="false"
+                  data-placeholder="customModelKeyEnvPlaceholder">
+              </div>
+              <div class="settings-field settings-field-wide">
+                <label for="customModelModels" data-i="customModelModels"></label>
+                <input id="customModelModels" type="text" maxlength="2000" autocomplete="off" spellcheck="false"
+                  data-placeholder="customModelModelsPlaceholder">
+                <p class="settings-muted" data-i="customModelModelsHelp"></p>
+              </div>
+              <div class="settings-field settings-field-wide">
+                <label for="customModelKey" data-i="customModelKey"></label>
+                <input id="customModelKey" type="password" maxlength="512" autocapitalize="off" autocomplete="off"
+                  spellcheck="false" data-placeholder="customModelKeyPlaceholder">
+              </div>
+            </div>
+            <div class="settings-buttons">
+              <button id="saveCustomModel" type="button" data-i="saveCustomModel"></button>
+              <button id="removeCustomModel" type="button" data-i="removeCustomModel"></button>
+            </div>
+            <p id="customModelStatus" class="settings-muted" role="status" aria-live="polite"></p>
+          </div>
           <div class="settings-columns">
             <div><p data-i="settingsSkills"></p><p id="settingsSkillsStatus" class="settings-muted" role="status" aria-live="polite"></p></div>
             <div class="settings-buttons">

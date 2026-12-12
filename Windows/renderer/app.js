@@ -60,6 +60,29 @@ const labels = {
   keySaved: ['已配置 DeepSeek API Key','DeepSeek API key configured'], keyMissing: ['尚未配置 DeepSeek API Key','No DeepSeek API key configured'],
   keyUnavailable: ['无法读取系统凭据存储','Credential storage unavailable'],
   savingKey: ['正在更新 DeepSeek API Key…','Updating DeepSeek API key…'],
+  customModelEnabled: ['改用自定义模型服务','Use a custom model provider'],
+  customModelHelp: ['配置一个 OpenAI 兼容的接口后，Agent 会改用它对话，并停用上面的 DeepSeek Key。','Point the Agent at an OpenAI-compatible endpoint instead of the DeepSeek key above.'],
+  customModelName: ['显示名称','Display name'],
+  customModelRoute: ['路由名','Route'],
+  customModelRoutePlaceholder: ['例如 my-gateway','For example my-gateway'],
+  customModelUrl: ['接口地址','Endpoint'],
+  customModelUrlPlaceholder: ['例如 https://gateway.example.com/v1','For example https://gateway.example.com/v1'],
+  customModelApi: ['接口协议','Wire protocol'],
+  customModelKeyEnv: ['密钥环境变量名','Key variable name'],
+  customModelKeyEnvPlaceholder: ['例如 MY_GATEWAY_KEY','For example MY_GATEWAY_KEY'],
+  customModelModels: ['模型名称','Model names'],
+  customModelModelsPlaceholder: ['用逗号分隔，例如 gpt-4o, deepseek-chat','Comma separated, for example gpt-4o, deepseek-chat'],
+  customModelModelsHelp: ['模型名称按原样传给接口，需与服务端一致。','Model names are sent verbatim and must match the endpoint.'],
+  customModelKey: ['API Key','API key'],
+  customModelKeyPlaceholder: ['留空则沿用已保存的 Key','Leave blank to keep the saved key'],
+  saveCustomModel: ['保存自定义模型','Save Custom Provider'],
+  removeCustomModel: ['停用自定义模型','Disable Custom Provider'],
+  customModelSaved: ['已启用自定义模型','Custom provider enabled'],
+  customModelMissing: ['未启用自定义模型，Agent 使用 DeepSeek Key','No custom provider; the Agent uses the DeepSeek key'],
+  customModelDisabled: ['已停用自定义模型','Custom provider disabled'],
+  customModelNoKey: ['未保存 API Key，接口需自行认证','No API key saved; the endpoint must authenticate on its own'],
+  customModelSaving: ['正在保存自定义模型…','Saving the custom provider…'],
+  customModelKeyStored: ['已保存 API Key','API key saved'],
   settingsSkills: ['默认剪辑 Skills','Default editing Skills'],
   settingsSkillsHelp: ['从官方服务检查和更新默认剪辑 Skills。','Check for default editing Skills from the release service.'],
   updateDefaultSkills: ['更新 Skills','Update Skills'], updatingDefaultSkills: ['正在更新 Skills…','Updating Skills…'],
@@ -103,6 +126,7 @@ const labels = {
 }
 let settings = { language: 'zh', workers: 6, speed: 2, cursor: 'arrow', follow: true, agentProvider: 'dsh' }
 let settingsOverview
+let customModelPhase
 let settingsDshStatus
 let settingsSkillResult
 let importedSkillName
@@ -1597,6 +1621,15 @@ function drawSettingsDetails() {
   $('deepSeekKey').disabled = !settingsOverview || savingKey
   $('saveDeepSeekKey').disabled = !settingsOverview || editorAgentWorking || !$('deepSeekKey').value.trim()
   $('removeDeepSeekKey').disabled = !settingsOverview || editorAgentWorking || keyStatus === 'missing'
+  const customModel = settingsOverview?.model
+  const savingModel = settingsTasks.has('model')
+  const modelError = settingsErrors.get('model')
+  const customFields = ['customModelName','customModelRoute','customModelUrl','customModelApi','customModelKeyEnv','customModelModels','customModelKey']
+  for (const id of customFields) $(id).disabled = !settingsOverview || savingModel
+  $('customModelEnabled').disabled = !settingsOverview || savingModel
+  $('saveCustomModel').disabled = !settingsOverview || editorAgentWorking || !$('customModelEnabled').checked
+  $('removeCustomModel').disabled = !settingsOverview || editorAgentWorking || !customModel?.enabled
+  $('customModelKey').value ||= ''
   $('updateDefaultSkills').disabled = editorAgentWorking || importingSkill || busy
   $('cancelDefaultSkills').hidden = !updatingSkills
   $('cancelDefaultSkills').disabled = settingsTasks.has('skillsCancel')
@@ -1623,6 +1656,11 @@ function drawSettingsDetails() {
     else if (settingsOverview && !canUpdate) appMessage = t('applicationUpdateUnavailable')
   }
   writeSettingsStatus('deepSeekKeyStatus', keyMessage, !!keyError)
+  const modelMessage = savingModel ? t('customModelSaving')
+    : modelError || (customModelPhase === 'disabled' ? t('customModelDisabled')
+      : customModel?.enabled ? t('customModelSaved') + (customModel.keyed ? '' : ' · ' + t('customModelNoKey'))
+        : t('customModelMissing'))
+  writeSettingsStatus('customModelStatus', modelMessage, !!modelError)
   writeSettingsStatus('settingsSkillsStatus', skillsMessage, !!(skillsError || importError) || settingsSkillResult?.unavailable > 0)
   writeSettingsStatus('settingsUpdateStatus', appMessage, !!appError)
 }
@@ -1643,6 +1681,36 @@ function applyKeyStatus(result) {
   else showAgentStatus({ phase:'idle' })
 }
 
+function fillCustomModelFields(model) {
+  $('customModelEnabled').checked = !!model?.enabled
+  $('customModelName').value = model?.displayName || ''
+  $('customModelRoute').value = model?.route || ''
+  $('customModelUrl').value = model?.baseURL || ''
+  $('customModelApi').value = model?.api || 'openai-completions'
+  $('customModelKeyEnv').value = model?.apiKeyEnv || ''
+  $('customModelModels').value = (model?.models || []).map(entry => entry.id).join(', ')
+  $('customModelKey').value = ''
+}
+
+function customModelInput() {
+  return {
+    enabled: $('customModelEnabled').checked,
+    displayName: $('customModelName').value.trim(),
+    route: $('customModelRoute').value.trim(),
+    baseURL: $('customModelUrl').value.trim(),
+    api: $('customModelApi').value,
+    apiKeyEnv: $('customModelKeyEnv').value.trim(),
+    models: $('customModelModels').value,
+    key: $('customModelKey').value.trim()
+  }
+}
+
+function applyCustomModel(result) {
+  settingsOverview = { ...settingsOverview, model: result.model }
+  if (result.restart && agentOpen) void startAgent()
+  else showAgentStatus({ phase:'idle' })
+}
+
 async function openSettings(showAgent = false) {
   if ($('settings').open) return
   $('language').value = settings.language
@@ -1657,6 +1725,7 @@ async function openSettings(showAgent = false) {
   await runSettingsTask('overview', async () => {
     settingsOverview = await call('getSettingsInfo')
     settingsDshStatus = settingsOverview.dshStatus
+    fillCustomModelFields(settingsOverview.model)
   })
 }
 
@@ -1682,7 +1751,7 @@ function downloadDSH(repair = false) {
 listen('downloadAgent','click',() => downloadDSH())
 listen('repairAgent','click',() => downloadDSH(true))
 listen('cancelAgentDownload','click',() => runSettingsTask('dshCancel',() => call('cancelAgentDownload')))
-listen('settings','close',() => { $('deepSeekKey').value = ''; drawerBounds() })
+listen('settings','close',() => { $('deepSeekKey').value = ''; $('customModelKey').value = ''; drawerBounds() })
 listen('deepSeekKey','input',drawSettingsDetails)
 $('deepSeekKey').addEventListener('keydown',event => {
   if (event.key === 'Enter' && !event.isComposing) {
@@ -1701,6 +1770,19 @@ listen('removeDeepSeekKey','click',() => {
   $('deepSeekKey').value = ''
   return runSettingsTask('key', async () => applyKeyStatus(await call('removeDeepSeekKey')))
 })
+listen('customModelEnabled','change',drawSettingsDetails)
+for (const id of ['customModelName','customModelRoute','customModelUrl','customModelApi','customModelKeyEnv','customModelModels','customModelKey'])
+  listen(id,'input',drawSettingsDetails)
+listen('saveCustomModel','click',() => runSettingsTask('model', async () => {
+  customModelPhase = undefined
+  applyCustomModel(await call('saveCustomModel', customModelInput()))
+  $('customModelKey').value = ''
+}))
+listen('removeCustomModel','click',() => runSettingsTask('model', async () => {
+  customModelPhase = 'disabled'
+  applyCustomModel(await call('removeCustomModel'))
+  fillCustomModelFields(settingsOverview.model)
+}))
 listen('updateDefaultSkills','click',() => runSettingsTask('skills', async () => {
   importedSkillName = undefined
   settingsErrors.delete('importSkill')

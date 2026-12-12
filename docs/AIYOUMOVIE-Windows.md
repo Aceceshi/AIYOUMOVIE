@@ -1,6 +1,22 @@
 # AIYOUMOVIE 0.1.27 Windows x64
 
-项目列表和剪辑台的设置齿轮都可打开应用设置。可退出 AIYOU 账号、更新官方 Skills、配置存入 Windows 凭证保护的 DeepSeek Key，以及检查和下载应用更新。签名与文件校验通过后，可从设置打开 Windows 安装向导。云端更新保留已有自定义 Skills。
+项目列表和剪辑台的设置齿轮都可打开应用设置。可退出 AIYOU 账号、更新官方 Skills、配置存入 Windows 凭证保护的 DeepSeek Key 或改用自定义模型服务，以及检查和下载应用更新。签名与文件校验通过后，可从设置打开 Windows 安装向导。云端更新保留已有自定义 Skills。
+
+## 模型服务
+
+默认使用 DeepSeek。在「设置 → Agent」勾选 **改用自定义模型服务** 后，Agent 改为连接任意 OpenAI 兼容接口，配置项如下：
+
+| 字段 | 说明 |
+| --- | --- |
+| 显示名称 | 在模型选择界面显示的名字 |
+| 路由名 | 小写字母、数字和连字符，需以字母开头，例如 `my-gateway` |
+| 接口地址 | 服务的 base URL，例如 `https://gateway.example.com/v1` |
+| 接口协议 | OpenAI Chat Completions / OpenAI Responses / Anthropic Messages / Google Generative AI |
+| 密钥环境变量名 | 保存的 Key 注入到运行时所用的变量名；留空时按路由名推导，如 `my_gateway` → `MY_GATEWAY_API_KEY` |
+| 模型名称 | 逗号分隔，按原样传给接口 |
+| API Key | 与 DeepSeek Key 一样由 Windows 凭证加密保存；留空则沿用已保存的 Key |
+
+启用后 Agent 不再使用 DeepSeek Key。保存会重启当前工作台，新配置在下一次请求生效。Key 只经环境变量进入 DSH 运行时，不会写进工程或配置里的明文，生成给 DSH 的 provider 文件也只含路由和接口信息。
 
 在 Windows 10 或 11 x64 运行 `AIYOUMOVIE-0.1.27-windows-x64-setup.exe`，从开始菜单打开 AIYOUMOVIE。在软件内登录 AIYOU 账号。新用户点「注册」，扫码关注公众号「Glimmer光波」并发送 `AIYOUMOVIE`，打开回复链接，用手机号注册并设置密码。回软件用同一手机号和密码直接登录。启动时需要联网验证会话，进入剪辑台后基础剪辑和导出可在会话内离线使用。工程由当前 Windows 用户保存，升级继续使用原有工程。安装包不预置 API 凭证、个人 Agent 配置或 Skill 文件。此构建未进行 Windows 代码签名。 [注册与登录](AIYOUMOVIE-Activation.md)
 
