@@ -4,22 +4,18 @@
 
 把剪辑要求发给当前项目的 Agent。它先整理素材、镜头顺序、字幕和配乐，交给你审阅。点击「执行」后，多个光标会在真实时间线上拖入素材、切割片段、放置字幕和调整音频。动作进度和成片结果回到同一个对话。
 
-[下载 Mac 安装包](https://github.com/yubowen123/AIYOUMOVIE/releases/download/v0.1.28/AIYOUMOVIE-0.1.28-macos-arm64.pkg) · [下载 Windows 安装包](https://github.com/yubowen123/AIYOUMOVIE/releases/download/v0.1.28/AIYOUMOVIE-0.1.28-windows-x64-setup.exe) · [发行说明与校验文件](https://github.com/yubowen123/AIYOUMOVIE/releases/tag/v0.1.28)
-
 ## 产品宣传片
 
 **一句话，叫来一支剪辑队。** 从审阅剪辑计划到多光标并行修改时间线，两支 45 秒横版宣传片分别展示真实操作和模型演绎。
 
-- **实机剪辑版** · 放大计划确认、视频入轨、字幕落位和配乐变化，搭配 SeedAudio 普通话旁白。 [下载 MP4](https://github.com/yubowen123/AIYOUMOVIE/releases/download/v0.1.27/AIYOUMOVIE-product-film.mp4)
-- **HappyWan 模型直出版** · 使用同一段实机录屏作参考，由 HappyWan 完整生成画面与声音。 [下载 MP4](https://github.com/yubowen123/AIYOUMOVIE/releases/download/v0.1.27/AIYOUMOVIE-happywan-promo.mp4)
+- **实机剪辑版** · 放大计划确认、视频入轨、字幕落位和配乐变化，搭配 SeedAudio 普通话旁白。
+- **HappyWan 模型直出版** · 使用同一段实机录屏作参考，由 HappyWan 完整生成画面与声音。
 
 ## 实机演示
 
 这段 38 秒录屏里，Agent 先给出剪辑计划。点击「执行」后，多个光标把镜头拖入时间线，逐条放置字幕，并调整配乐。画面来自早期 Mac 版本。当前版本从右上角「Agent」进入剪辑对话。
 
-[![多光标在真实时间线上拖入视频和音频的动态预览](docs/media/workflow-preview.webp)](https://github.com/yubowen123/AIYOUMOVIE/releases/download/v0.1.27/AIYOUMOVIE-workflow-demo.mp4)
-
-[下载完整 MP4 演示（38 秒）](https://github.com/yubowen123/AIYOUMOVIE/releases/download/v0.1.27/AIYOUMOVIE-workflow-demo.mp4)
+![多光标在真实时间线上拖入视频和音频的动态预览](docs/media/workflow-preview.webp)
 
 ### 功能截图
 
