@@ -16,3 +16,9 @@ claude_desktop_config.json
 *.key
 secrets*
 dist/
+
+# Local Windows dev workspace and dependencies
+.dev-data/
+Windows/node_modules/
+AgentRuntime/node_modules/
+AgentRuntime/staged/

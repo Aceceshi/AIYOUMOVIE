@@ -24,6 +24,36 @@ DeepSeek 登录会打开系统默认浏览器。对话输入栏的「Skills」�
 
 极端播放倍率受浏览器实时音频播放能力影响，导出使用 FFmpeg 的音频变速链。对于没有逐词时间或已手动换字的字幕，预览和导出保留整句及其时间。
 
+## 本机开发
+
+Windows 端是 Electron 应用，源码在 `Windows/`，可以在 Windows 上直接跑起来调试，不需要先打安装包。
+
+```powershell
+scripts\dev-windows.cmd                 # 首次会自动装依赖和 Electron，然后启动
+scripts\dev-windows.cmd -Install        # 只准备依赖，不启动
+scripts\dev-windows.cmd -Data D:\tmp\dev  # 换一个数据目录
+```
+
+脚本用仓库里 `AgentRuntime/` 作为资源目录，所以改 `AgentRuntime/movie-web.mjs` 等文件后重启即可生效。开发数据默认放在仓库根的 `.dev-data/`，工程、缓存和设置与已安装版本互不影响，删掉就能回到初始状态。Electron 版本和 SHA-256 与 `scripts/package-aiyoumovie-windows.sh` 保持一致，缺失时按同样的校验值下载。
+
+`main.cjs` 里原有的开发变量仍然可用，脚本会替你设好常用项：
+
+| 变量 | 作用 |
+| --- | --- |
+| `AIYOUMOVIE_DEV_DATA` | 工程、缓存、设置的存放目录 |
+| `AIYOUMOVIE_DEV_RESOURCES` | DSH、语音模型、FFmpeg 所在的资源目录 |
+| `AIYOUMOVIE_DEV_FFMPEG` / `AIYOUMOVIE_DEV_FFPROBE` | 用系统的 FFmpeg，而不是安装包内置的那份 |
+| `AIYOUMOVIE_DEV_SPEECH` / `AIYOUMOVIE_DEV_WHISPER` / `AIYOUMOVIE_DEV_WHISPER_MODEL` | 指定语音运行时与模型 |
+| `AIYOUMOVIE_DEV_SANDBOX` | 设为 `0` 时加 `--no-sandbox` |
+
+有两点会和常见环境冲突，脚本已经处理：shell 里导出 `ELECTRON_RUN_AS_NODE` 时 Electron 会退化成纯 Node，`require('electron')` 解析成 npm 外壳，`app` 为 `undefined` 而在第一行崩溃；受限容器和远程会话里 Chromium 沙箱无法初始化，进程以 `0x80000003` 退出、窗口不出现，此时设 `AIYOUMOVIE_DEV_SANDBOX=0`。
+
+改完代码先检查语法，再启动：
+
+```powershell
+Get-ChildItem Windows\*.cjs, Windows\renderer\*.js | ForEach-Object { node --check $_.FullName }
+```
+
 ## 构建与验证
 
 在 macOS 从仓库根目录运行 `scripts/package-aiyoumovie-windows.sh --output /absolute/path/AIYOUMOVIE-0.1.27-windows-x64-setup.exe`。脚本固定依赖和 SHA-256，使用 NSIS 打包，逐文件比对安装器解包结果与输入。安装目录的 `resources/BUILD-INFO.json` 记录源码提交，`resources/THIRD-PARTY-NOTICES.txt` 记录媒体工具、转写引擎、模型及字体来源。
